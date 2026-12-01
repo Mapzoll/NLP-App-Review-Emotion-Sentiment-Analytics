@@ -93,5 +93,5 @@ NLP-App-Review-Emotion-Sentiment-Analytics/
 
 ## Authors
 
-- **Muhammad Alfian Pratama** — Class 3AIDA1, CEP-CCIT FTUI
-- **Ranayla Salsabila Putri** — Class 3AIDA1, CEP-CCIT FTUI
+- **Muhammad Alfian Pratama**
+- **Ranayla Salsabila Putri**
