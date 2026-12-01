@@ -1,0 +1,18 @@
+# Rahasia & API Key di folder mana pun
+.env
+**/.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Abaikan SELURUH isi folder data (dataset training pihak ketiga & raw Kaggle)
+data/
+*checkpoint_tinder_translated*.csv
+
+# Environment, IDE, & cache Python
+.vscode/
+.venv/
+venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
