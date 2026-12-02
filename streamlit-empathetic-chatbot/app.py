@@ -15,10 +15,17 @@ from transformers import (
     MarianTokenizer,
     MarianMTModel,
 )
+from pathlib import Path
 
-# ==============================================================================
+APP_DIR = Path(__file__).resolve().parent
+CANDIDATE_PATHS = [
+    APP_DIR / "tinder_reviews_analyzed.csv",
+    APP_DIR.parent / "data" / "tinder_reviews_analyzed.csv",
+    APP_DIR / "data" / "tinder_reviews_analyzed.csv",
+]
+csv_path = next((p for p in CANDIDATE_PATHS if p.exists() and p.stat().st_size > 0), None)
+
 # 1. KONFIGURASI HALAMAN & ENVIRONMENT
-# ==============================================================================
 load_dotenv()
 
 st.set_page_config(
@@ -29,7 +36,8 @@ st.set_page_config(
 
 MODEL_CLS = "Mapzoll/indoroberta-emotion-6class-id"
 MODEL_NMT = "Helsinki-NLP/opus-mt-en-id"
-
+NEUTRAL_THRESHOLD = 0.55
+MIN_NEUTRAL_PROB = 0.25
 MODE_EN = "Inggris (Auto-Translate EN -> ID -> IndoRoBERTa)"
 MODE_ID = "Langsung Indonesia (IndoRoBERTa)"
 
@@ -89,17 +97,13 @@ SAMPLE_REVIEWS_ID = [
     "Aplikasi berjalan cukup standar seperti versi sebelumnya, fitur pengaturan jarak dan verifikasi profil tersedia di menu utama.",
 ]
 
-
-# ==============================================================================
 # 2. LOADER MODEL & DATASET (CACHED)
-# ==============================================================================
 @st.cache_resource(show_spinner="Memuat model Fine-Tuned IndoRoBERTa (6 Kelas Emosi)...")
 def load_classifier():
     tokenizer = AutoTokenizer.from_pretrained(MODEL_CLS)
     model = AutoModelForSequenceClassification.from_pretrained(MODEL_CLS)
     model.eval()
     return tokenizer, model
-
 
 @st.cache_resource(show_spinner="Memuat model Translasi EN -> ID (Helsinki-NLP/opus-mt-en-id)...")
 def load_translator():
@@ -108,16 +112,20 @@ def load_translator():
     model.eval()
     return tokenizer, model
 
-
 def resolve_default_dataset_path() -> str | None:
+    app_dir = os.path.dirname(os.path.abspath(__file__))
+    project_root = os.path.dirname(app_dir)
     candidates = [
+        os.path.join(app_dir, "tinder_reviews_analyzed.csv"),
+        os.path.join(project_root, "data", "tinder_reviews_analyzed.csv"),
+        os.path.join(app_dir, "data", "tinder_reviews_analyzed.csv"),
         "tinder_reviews_analyzed.csv",
-        os.path.join("..", "data", "tinder_reviews_analyzed.csv"),
         os.path.join("data", "tinder_reviews_analyzed.csv"),
+        os.path.join("..", "data", "tinder_reviews_analyzed.csv"),
     ]
     for path in candidates:
-        if os.path.exists(path):
-            return path
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            return os.path.abspath(path)
     return None
 
 def resolve_raw_dataset_path() -> str | None:
@@ -151,11 +159,21 @@ def load_raw_dataset_stats(path: str) -> dict:
         "date_range": date_range,
     }
 
+def resolve_default_dataset_path() -> str | None:
+    candidates = [
+        "tinder_reviews_analyzed.csv",
+        os.path.join("..", "data", "tinder_reviews_analyzed.csv"),
+        os.path.join("data", "tinder_reviews_analyzed.csv"),
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return path
+    return None
+
 @st.cache_data(show_spinner="Memuat dataset ulasan Tinder...")
-def load_csv_data(path: str) -> pd.DataFrame:
+def load_csv_data(path: str, mtime: float | None = None) -> pd.DataFrame:
     df = pd.read_csv(path)
     return normalize_dataframe(df)
-
 
 def normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     df = df.copy()
@@ -170,7 +188,9 @@ def normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
     else:
         df["score"] = 0
 
-    # Normalisasi kolom tanggal (mendukung kolom 'timestamp' atau 'at')
+    # Normalisasi kolom tanggal (mendukung kolom 'tanggal', 'timestamp', atau 'at')
+    existing_tgl = df["tanggal"].astype(str).str.strip() if "tanggal" in df.columns else None
+
     raw_ts = None
     if "timestamp" in df.columns:
         raw_ts = df["timestamp"]
@@ -179,35 +199,65 @@ def normalize_dataframe(df: pd.DataFrame) -> pd.DataFrame:
 
     if raw_ts is not None:
         parsed_dt = pd.to_datetime(raw_ts, errors="coerce", utc=True).dt.tz_localize(None)
-        df["timestamp_dt"] = parsed_dt
-        df["tanggal"] = parsed_dt.dt.strftime("%Y-%m-%d").fillna("-")
-        df["tahun"] = parsed_dt.dt.year
     else:
-        df["timestamp_dt"] = pd.NaT
-        df["tanggal"] = "-"
-        df["tahun"] = pd.NA
+        parsed_dt = pd.Series(pd.NaT, index=df.index)
 
-    if "emotion" in df.columns:
-        df["emotion"] = df["emotion"].astype(str).str.lower().str.strip()
-        df["sentiment"] = df["emotion"].map(SENTIMENT_MAP).fillna("Neutral")
+    if existing_tgl is not None:
+        valid_mask = ~existing_tgl.isin(["", "-", "nan", "None", "NaT"])
+        parsed_from_tgl = pd.to_datetime(existing_tgl.where(valid_mask), errors="coerce")
+        parsed_dt = parsed_dt.fillna(parsed_from_tgl)
+
+    df["timestamp_dt"] = parsed_dt
+    df["tanggal"] = parsed_dt.dt.strftime("%Y-%m-%d").fillna("-")
+    df["tahun"] = parsed_dt.dt.year
     return df
 
-
-# ==============================================================================
 # 3. FUNGSI INFERENSI NLP (TRANSLATE-TEST, INDO-ROBERTA, TF-IDF, DEEPSEEK)
-# ==============================================================================
+TINDER_GLOSSARY_FIX = [
+    (r"\bpertandingan\b", "kecocokan"),
+    (r"\bkorek api\b", "kecocokan"),
+    (r"\brekening\b", "akun"),
+    (r"\bemas merah muda\b", "Tinder Gold"),
+    (r"\btinder emas\b", "Tinder Gold"),
+    (r"\bduduk banteng\b", "omong kosong"),
+    (r"\bpenipuan dan leleh\b", "penipuan dan akun palsu"),
+    (r"\bmelarang akun\b", "memblokir akun"),
+    (r"\bdilarang\b", "diblokir"),
+    (r"\blarangan\b", "pemblokiran"),
+    (r"\bmenggesek\b", "swipe"),
+    (r"\bgesekan\b", "swipe"),
+    (r"\bdukungan pelanggan\b", "layanan pelanggan"),
+    (r"\btanpa alasan tepat\b", "tanpa alasan jelas"),
+]
+
+def fix_tinder_translation(text_id: str) -> str:
+    fixed = str(text_id)
+    for pattern, replacement in TINDER_GLOSSARY_FIX:
+        fixed = re.sub(pattern, replacement, fixed, flags=re.IGNORECASE)
+    # Rapikan huruf pertama setelah tanda baca akhir kalimat (. ! ?)
+    fixed = re.sub(
+        r"([.!?]\s+)([a-z])",
+        lambda m: m.group(1) + m.group(2).upper(),
+        fixed,
+    )
+    return fixed
+
 def translate_en_to_id(texts: list[str]) -> list[str]:
     tokenizer_nmt, model_nmt = load_translator()
     inputs = tokenizer_nmt(
-        texts, return_tensors="pt", padding=True, truncation=True, max_length=256
+        texts, return_tensors="pt", padding=True, truncation=True, max_length=None
     )
     with torch.no_grad():
-        tokens = model_nmt.generate(**inputs, max_new_tokens=256)
-    return tokenizer_nmt.batch_decode(tokens, skip_special_tokens=True)
-
+        tokens = model_nmt.generate(**inputs, max_new_tokens=256, max_length=None)
+    decoded = tokenizer_nmt.batch_decode(tokens, skip_special_tokens=True)
+    return [fix_tinder_translation(t) for t in decoded]
 
 def predict_emotions_batch(texts: list[str], batch_size: int = 32) -> tuple[list[str], list[float], list[str]]:
     tokenizer_cls, model_cls = load_classifier()
+    neutral_idx = next(
+        (k for k, v in model_cls.config.id2label.items() if v.lower() == "neutral"),
+        None,
+    )
     emotions, scores, sentiments = [], [], []
     for i in range(0, len(texts), batch_size):
         batch = [str(t) for t in texts[i : i + batch_size]]
@@ -219,13 +269,17 @@ def predict_emotions_batch(texts: list[str], batch_size: int = 32) -> tuple[list
             probs = F.softmax(logits, dim=-1)
             confs, pred_ids = torch.max(probs, dim=-1)
 
-        for pid, conf in zip(pred_ids.tolist(), confs.tolist()):
+        for prob_row, pid, conf in zip(probs.tolist(), pred_ids.tolist(), confs.tolist()):
             lbl = model_cls.config.id2label[pid].lower()
+            conf_val = float(conf)
+            neutral_prob = float(prob_row[neutral_idx]) if neutral_idx is not None else 0.0
+            if lbl != "neutral" and conf_val < NEUTRAL_THRESHOLD and neutral_prob >= MIN_NEUTRAL_PROB:
+                lbl = "neutral"
+                conf_val = neutral_prob
             emotions.append(lbl)
-            scores.append(round(float(conf), 4))
+            scores.append(round(conf_val, 4))
             sentiments.append(SENTIMENT_MAP.get(lbl, "Neutral"))
     return emotions, scores, sentiments
-
 
 def predict_single_detailed(text_id: str) -> dict:
     tokenizer_cls, model_cls = load_classifier()
@@ -239,13 +293,19 @@ def predict_single_detailed(text_id: str) -> dict:
         for idx, p in enumerate(probs)
     }
     top_emotion = max(prob_dict, key=prob_dict.get)
+    top_conf = prob_dict[top_emotion]
+    neutral_prob = prob_dict.get("neutral", 0.0)
+
+    if top_emotion != "neutral" and top_conf < NEUTRAL_THRESHOLD and neutral_prob >= MIN_NEUTRAL_PROB:
+        top_emotion = "neutral"
+        top_conf = neutral_prob
+
     return {
         "emotion": top_emotion,
-        "confidence": prob_dict[top_emotion],
+        "confidence": top_conf,
         "sentiment": SENTIMENT_MAP.get(top_emotion, "Neutral"),
         "probs": prob_dict,
     }
-
 
 def extract_top_tfidf_keywords(texts: list[str], top_n: int = 15) -> pd.DataFrame:
     cleaned = [
@@ -276,7 +336,6 @@ def extract_top_tfidf_keywords(texts: list[str], top_n: int = 15) -> pd.DataFram
         .reset_index(drop=True)
     )
     return top_df
-
 
 def summarize_with_llm(keyword: str, matched_df: pd.DataFrame, api_key: str) -> str:
     total = len(matched_df)
@@ -346,18 +405,13 @@ def summarize_with_llm(keyword: str, matched_df: pd.DataFrame, api_key: str) -> 
     except Exception as exc:
         return f"{fallback}\n\n*(Catatan koneksi LLM: {exc})*"
 
-
-# ==============================================================================
 # 4. CALLBACK STATE TAB 2 (SINKRONISASI BAHASA & CONTOH ACAK)
-# ==============================================================================
 def get_sample_pool(mode: str) -> list[str]:
     return SAMPLE_REVIEWS_ID if mode == MODE_ID else SAMPLE_REVIEWS_EN
-
 
 def handle_mode_change():
     pool = get_sample_pool(st.session_state.lab_mode)
     st.session_state.lab_text = random.choice(pool)
-
 
 def handle_random_sample():
     pool = get_sample_pool(st.session_state.lab_mode)
@@ -365,15 +419,13 @@ def handle_random_sample():
     candidates = [item for item in pool if item != current] or pool
     st.session_state.lab_text = random.choice(candidates)
 
-
-# ==============================================================================
 # 5. PRE-LOAD DATASET DEFAULT UNTUK RINGKASAN SIDEBAR
-# ==============================================================================
-# ==============================================================================
-# 5. PRE-LOAD DATASET DEFAULT & STATISTIK RAW DATA KAGGLE
-# ==============================================================================
 default_dataset_path = resolve_default_dataset_path()
-df_default = load_csv_data(default_dataset_path) if default_dataset_path else None
+df_default = (
+    load_csv_data(default_dataset_path, os.path.getmtime(default_dataset_path))
+    if default_dataset_path
+    else None
+)
 sample_total = len(df_default) if df_default is not None else 0
 
 raw_dataset_path = resolve_raw_dataset_path()
@@ -383,6 +435,7 @@ if raw_dataset_path:
     overall_rating = raw_stats["overall_rating"]
     overall_date_range = raw_stats["date_range"]
     raw_label = "Ringkasan Raw Data (Kaggle)"
+
 elif df_default is not None and not df_default.empty:
     overall_total = len(df_default)
     overall_rating = df_default["score"].mean() if df_default["score"].gt(0).any() else 0.0
@@ -400,9 +453,7 @@ else:
     raw_label = "Ringkasan Raw Data (Kaggle)"
 
 
-# ==============================================================================
 # 6. SIDEBAR (KOMBINASI WARNA MODERN, RINGKASAN DATA, & KONFIGURASI LLM)
-# ==============================================================================
 with st.sidebar:
     st.markdown(
         """
@@ -509,9 +560,7 @@ with st.sidebar:
     )
 
 
-# ==============================================================================
 # 7. HEADER UTAMA & TABS
-# ==============================================================================
 st.title("Cross-Lingual App Review Emotion & Sentiment Analytics")
 st.markdown(
     "Analisis sentimen dan **6 kelas emosi** ulasan aplikasi **Tinder (Google Play Store)** "
@@ -524,9 +573,7 @@ tab1, tab2 = st.tabs([
     "Lab Uji Real-Time (EN -> ID -> IndoRoBERTa)",
 ])
 
-# ==============================================================================
 # TAB 1: DASHBOARD ANALITIK & CHATBOT KEYWORD
-# ==============================================================================
 with tab1:
     source_mode = st.radio(
         "Pilih Sumber Data:",
@@ -661,11 +708,12 @@ with tab1:
             df_f = df_f[df_f["emotion"].isin(selected_emos)]
         if isinstance(selected_date_range, tuple) and len(selected_date_range) == 2:
             start_d, end_d = selected_date_range
-            df_f = df_f[
-                df_f["timestamp_dt"].notna()
-                & (df_f["timestamp_dt"].dt.date >= start_d)
-                & (df_f["timestamp_dt"].dt.date <= end_d)
-            ]
+            if (start_d, end_d) != (min_d, max_d):
+                df_f = df_f[
+                    df_f["timestamp_dt"].notna()
+                    & (df_f["timestamp_dt"].dt.date >= start_d)
+                    & (df_f["timestamp_dt"].dt.date <= end_d)
+                ]
 
         if df_f.empty:
             st.warning("Tidak ada ulasan yang cocok dengan kombinasi filter saat ini.")
@@ -875,9 +923,7 @@ with tab1:
             )
 
 
-# ==============================================================================
 # TAB 2: LAB UJI REAL-TIME (CROSS-LINGUAL EN -> ID -> INDOROBERTA)
-# ==============================================================================
 with tab2:
     st.subheader("Uji Langsung Pipeline Cross-Lingual (Translate-Test)")
     st.markdown(
@@ -917,8 +963,19 @@ with tab2:
             st.warning("Teks ulasan tidak boleh kosong.")
         else:
             if input_mode == MODE_EN:
+                raw_sentences = [
+                    s.strip()
+                    for s in re.split(r"(?<=[.!?])\s+", user_review.strip())
+                    if s.strip()
+                ]
                 with st.spinner("Menerjemahkan EN -> ID dengan Helsinki-NLP/opus-mt-en-id..."):
-                    translated_text = translate_en_to_id([user_review.strip()])[0]
+                    if len(raw_sentences) > 1:
+                        translated_parts = []
+                        for part in raw_sentences:
+                            translated_parts.append(translate_en_to_id([part])[0])
+                        translated_text = " ".join(translated_parts)
+                    else:
+                        translated_text = translate_en_to_id([user_review.strip()])[0]
                 st.info(f"**Hasil Translasi (EN -> ID):**\n\n{translated_text}")
                 text_for_cls = translated_text
             else:
