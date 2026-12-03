@@ -4,7 +4,7 @@ An end-to-end Natural Language Processing (NLP) analytics pipeline and interacti
 
 ## System Architecture
 
-1. **Neural Machine Translation (Encoder-Decoder):** `Helsinki-NLP/opus-mt-en-id` (MarianMT) for translating English reviews into Indonesian.
+1. **Neural Machine Translation (Encoder-Decoder):** `Helsinki-NLP/opus-mt-en-id` (MarianMT) can use `Auto-Translate` for translating English reviews into Indonesian.
 2. **Emotion & Sentiment Classification (Encoder-Only):** [`Mapzoll/indoroberta-emotion-6class-id`](https://huggingface.co/Mapzoll/indoroberta-emotion-6class-id) classifying texts into 6 emotion classes (`anger`, `fear`, `happy`, `love`, `neutral`, `sadness`) mapped to 3 sentiments (`Positive`, `Neutral`, `Negative`).
 3. **Keyword Extraction (Statistical NLP):** `TF-IDF` (1–2 Gram) with Indonesian stopword filtering to extract dominant complaint and praise topics.
 4. **Insight Summarization (Decoder-Only LLM):** DeepSeek LLM (via KryptonCode API) powering an interactive keyword-based analytics chatbot.
