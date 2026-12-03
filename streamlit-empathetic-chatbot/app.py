@@ -595,6 +595,18 @@ def summarize_with_llm(keyword: str, matched_df: pd.DataFrame, api_key: str) -> 
 ALLOWED_EMOTIONS = {"anger", "fear", "sadness", "happy", "love", "neutral"}
 ALLOWED_SENTIMENTS = {"Negative", "Neutral", "Positive"}
 
+EMOTION_ALIASES = {
+    "kecewa": "sadness", "disappointed": "sadness", "sedih": "sadness", "sad": "sadness",
+    "murung": "sadness", "putus asa": "sadness",
+    "marah": "anger", "frustrasi": "anger", "frustrated": "anger", "angry": "anger",
+    "kesal": "anger", "jengkel": "anger", "muak": "anger", "sarkastis": "anger", "sindir": "anger",
+    "bahagia": "happy", "senang": "happy", "gembira": "happy", "happy": "happy", "joy": "happy",
+    "puas": "happy",
+    "cinta": "love", "sayang": "love", "love": "love", "suka": "love",
+    "takut": "fear", "fear": "fear", "cemas": "fear", "khawatir": "fear", "worried": "fear",
+    "netral": "neutral", "neutral": "neutral", "biasa": "neutral", "datar": "neutral",
+}
+
 def sanitize_for_xml(text: str, tag: str) -> str:
     return re.sub(rf"</?{tag}\b[^>]*>", "", str(text), flags=re.IGNORECASE).strip()
 
@@ -687,20 +699,58 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
 
         try:
             parsed = json.loads(match.group(0))
-            if not isinstance(parsed, dict) or "is_sarcastic" not in parsed or not parsed.get("reason"):
-                last_err = "Jawaban AI belum memuat hasil analisis lengkap. Silakan coba klik sekali lagi."
+            if not isinstance(parsed, dict):
+                last_err = f"Jawaban AI bukan objek JSON. Jawaban mentah: {raw[:200]}"
+                time.sleep(1)
+                continue
+
+            if "is_sarcastic" not in parsed and "sarkasme" in parsed:
+                parsed["is_sarcastic"] = parsed.get("sarkasme")
+            if "reason" not in parsed and parsed.get("ringkasan"):
+                parsed["reason"] = parsed.get("ringkasan")
+            if "reason" not in parsed and parsed.get("alasan"):
+                parsed["reason"] = parsed.get("alasan")
+            if "true_emotion" not in parsed:
+                raw_emo = parsed.get("emosi") or parsed.get("emotion")
+                if isinstance(raw_emo, list):
+                    raw_emo = " ".join(str(e) for e in raw_emo)
+                if raw_emo:
+                    parsed["true_emotion"] = str(raw_emo)
+            if "true_sentiment" not in parsed:
+                raw_sent = str(parsed.get("sentimen") or parsed.get("sentiment") or "").lower()
+                if "neg" in raw_sent:
+                    parsed["true_sentiment"] = "Negative"
+                elif "pos" in raw_sent:
+                    parsed["true_sentiment"] = "Positive"
+                elif raw_sent:
+                    parsed["true_sentiment"] = "Neutral"
+
+            if "is_sarcastic" not in parsed:
+                last_err = f"Jawaban AI belum memuat hasil analisis lengkap. Jawaban mentah: {raw[:200]}"
                 time.sleep(1)
                 continue
 
             emo = str(parsed.get("true_emotion", "neutral")).lower().strip()
             if emo not in ALLOWED_EMOTIONS:
-                emo = "neutral"
+                emo = next(
+                    (EMOTION_ALIASES[w] for w in emo.replace(",", " ").split() if w in EMOTION_ALIASES),
+                    None,
+                ) or next(
+                    (EMOTION_ALIASES[alias] for alias, mapped in EMOTION_ALIASES.items() if alias in emo),
+                    "neutral",
+                )
 
             sent = str(parsed.get("true_sentiment", "Neutral")).strip()
             if sent not in ALLOWED_SENTIMENTS:
                 sent = SENTIMENT_MAP.get(emo, "Neutral")
 
-            reason = str(parsed.get("reason", "Tidak ada penjelasan tambahan.")).strip()
+            reason = str(parsed.get("reason", "")).strip()
+            if not reason:
+                reason = (
+                    "Ulasan mengandung gaya bahasa sarkastik: pujian berlebihan yang bertentangan dengan isi keluhan."
+                    if parsed.get("is_sarcastic")
+                    else "Ulasan dinilai tulus sesuai emosi yang terdeteksi."
+                )
             reason = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", reason)
             reason = reason[:280]
 
@@ -715,7 +765,7 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
             time.sleep(1)
             continue
 
-    if base_url_override is None and direct_deepseek_url not in base_url and api_key:
+    if base_url_override is None and direct_deepseek_url not in base_url and str(api_key).startswith("sk-"):
         try:
             return verify_sarcasm_with_deepseek(full_text, api_key, base_url_override=direct_deepseek_url)
         except Exception:
