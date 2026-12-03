@@ -592,7 +592,7 @@ def summarize_with_llm(keyword: str, matched_df: pd.DataFrame, api_key: str) -> 
     except Exception as exc:
         return f"{fallback}\n\n*(Catatan koneksi AI: {exc})*"
 
-dALLOWED_EMOTIONS = {"anger", "fear", "sadness", "happy", "love", "neutral"}
+ALLOWED_EMOTIONS = {"anger", "fear", "sadness", "happy", "love", "neutral"}
 ALLOWED_SENTIMENTS = {"Negative", "Neutral", "Positive"}
 
 def sanitize_for_xml(text: str, tag: str) -> str:
