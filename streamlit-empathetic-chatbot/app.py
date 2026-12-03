@@ -424,8 +424,53 @@ def fix_tinder_translation(text_id: str) -> str:
     )
     return fixed
 
-def translate_en_to_id(texts: list[str]) -> tuple[list[str], list[str]]:
-    """Terjemahan EN->ID dengan retry + fallback mesin alternatif. Return (hasil, daftar_peringatan)."""
+def _llm_translate(text: str, api_key: str) -> str | None:
+    """Fallback terakhir: terjemahan via LLM (DeepSeek/Krypton). Return None jika gagal/tidak tersedia."""
+    if not api_key:
+        return None
+    base_url = os.getenv("KRYPTONCODE_BASE_URL", "").strip().rstrip("/")
+    if not base_url:
+        base_url = "https://api.deepseek.com/v1/chat/completions"
+    elif not base_url.endswith("/chat/completions"):
+        base_url = f"{base_url}/chat/completions"
+    model_name = os.getenv("KRYPTONCODE_MODEL", "deepseek-chat")
+    try:
+        resp = requests.post(
+            base_url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model_name,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": (
+                            "Kamu adalah mesin terjemahan Inggris ke Indonesia. "
+                            "Terjemahkan teks di dalam tag <review> ke Bahasa Indonesia alami. "
+                            "Balas HANYA dengan hasil terjemahan, tanpa penjelasan, tanpa tanda kutip, tanpa markdown."
+                        ),
+                    },
+                    {"role": "user", "content": f"Terjemahkan teks berikut:\n<review>\n{text}\n</review>"},
+                ],
+                "temperature": 0.0,
+                "max_tokens": 1000,
+            },
+            timeout=45,
+        )
+        if resp.status_code != 200:
+            return None
+        msg = resp.json().get("choices", [{}])[0].get("message", {})
+        out = (msg.get("content") or "").strip()
+        out = re.sub(r"^```[a-z]*\s*", "", out).strip()
+        out = re.sub(r"\s*```$", "", out).strip()
+        return out if out and out != text else None
+    except Exception:
+        return None
+
+def translate_en_to_id(texts: list[str], api_key: str = "") -> tuple[list[str], list[str]]:
+    """Terjemahan EN->ID dengan retry + fallback mesin alternatif + LLM. Return (hasil, daftar_peringatan)."""
     results = []
     warnings = []
     for i, t in enumerate(texts):
@@ -468,6 +513,14 @@ def translate_en_to_id(texts: list[str]) -> tuple[list[str], list[str]]:
                     )
             except Exception:
                 pass
+
+        if translated is None or translated == clean_t:
+            llm_out = _llm_translate(clean_t, api_key)
+            if llm_out:
+                translated = llm_out
+                warnings.append(
+                    f"Teks #{i + 1} diterjemahkan dengan AI (Google dan mesin cadangan tidak dapat diakses dari server ini)."
+                )
 
         if translated is None or translated == clean_t:
             warnings.append(
@@ -1230,7 +1283,7 @@ with tab1:
                         with st.spinner(f"Menerjemahkan {len(df_up)} ulasan ke Bahasa Indonesia..."):
                             texts_src = df_up["text"].tolist()
                             for i in range(0, len(texts_src), 16):
-                                part_res, part_warns = translate_en_to_id(texts_src[i : i + 16])
+                                part_res, part_warns = translate_en_to_id(texts_src[i : i + 16], api_key=api_key_input)
                                 translated_all.extend(part_res)
                                 upload_trans_warns.extend(part_warns)
                         df_up["text"] = translated_all
@@ -1571,7 +1624,7 @@ with tab2:
 
             if input_mode == MODE_EN:
                 with st.spinner("Menerjemahkan ulasan ke Bahasa Indonesia..."):
-                    translated_text, trans_warns = translate_en_to_id([clean_review])
+                    translated_text, trans_warns = translate_en_to_id([clean_review], api_key=api_key_input)
                 translated_text = translated_text[0]
                 for tw in trans_warns:
                     st.warning(tw)
