@@ -49,13 +49,13 @@ st.markdown(
         /* Sidebar */
         [data-testid="stSidebar"] {
             background: linear-gradient(180deg, #151722 0%, #11121B 100%);
-            border-right: 1px solid rgba(254, 60, 114, 0.18);
+            border-right: 2px solid rgba(254, 60, 114, 0.18);
         }
 
         /* Kartu KPI Metric */
         [data-testid="stMetric"] {
             background: linear-gradient(160deg, #1B1D2A 0%, #231F32 100%);
-            border: 1px solid rgba(254, 60, 114, 0.28);
+            border: 2px solid rgba(254, 60, 114, 0.28);
             border-radius: 5px;
             padding: 14px 16px;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
@@ -122,7 +122,7 @@ st.markdown(
         /* Expander, Input, TextArea, Selectbox, Alert, File Uploader */
         [data-testid="stExpander"] {
             background-color: #161824 !important;
-            border: 1px solid rgba(254, 60, 114, 0.22) !important;
+            border: 2px solid rgba(254, 60, 114, 0.22) !important;
             border-radius: 5px !important;
             overflow: hidden;
         }
