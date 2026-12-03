@@ -640,7 +640,13 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
                 '  "reason": "Penjelasan singkat 1-2 kalimat dalam Bahasa Indonesia."\n'
                 "}\n"
                 "Nilai true_emotion wajib salah satu dari: anger, fear, sadness, happy, love, neutral.\n"
-                "Nilai true_sentiment wajib salah satu dari: Negative, Neutral, Positive."
+                "Nilai true_sentiment wajib salah satu dari: Negative, Neutral, Positive.\n"
+                "PILIH EMOSI YANG PALING DOMINAN dan WAJIB KONSISTEN dengan true_sentiment:\n"
+                "- Jika sentimen Negative, pilih anger, fear, atau sadness (JANGAN neutral/happy/love).\n"
+                "- Jika sentimen Positive, pilih happy atau love (JANGAN neutral/anger/sadness/fear).\n"
+                "- Gunakan neutral HANYA jika sentimen juga Neutral (ulasan faktual tanpa emosi).\n"
+                "- Jika is_sarcastic true, kenali emosi sebenarnya di balik pujian palsu: "
+                "keluhan/penghinaan terselubung = anger atau sadness, JANGAN neutral."
             ),
         },
         {
@@ -742,6 +748,13 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
 
             sent = str(parsed.get("true_sentiment", "Neutral")).strip()
             if sent not in ALLOWED_SENTIMENTS:
+                sent = SENTIMENT_MAP.get(emo, "Neutral")
+
+            if sent == "Negative" and emo not in ("anger", "fear", "sadness"):
+                emo = "anger"
+            elif sent == "Positive" and emo not in ("happy", "love"):
+                emo = "happy"
+            elif sent == "Neutral" and emo != "neutral":
                 sent = SENTIMENT_MAP.get(emo, "Neutral")
 
             reason = str(parsed.get("reason", "")).strip()
