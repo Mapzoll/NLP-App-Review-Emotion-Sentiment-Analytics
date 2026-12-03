@@ -158,6 +158,15 @@ st.markdown(
         hr {
             border-color: rgba(254, 60, 114, 0.18) !important;
         }
+
+        div[data-testid="stTabs"] div[data-baseweb="tab-list"] {
+            gap: 10px !important;
+        }
+
+        div[data-testid="stTabs"] button[data-baseweb="tab"] {
+            padding: 10px 24px !important;
+            border-radius: 10px 10px 0px 0px !important;
+        }
     </style>
     """,
     unsafe_allow_html=True,
