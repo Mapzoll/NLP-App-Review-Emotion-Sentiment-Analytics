@@ -598,16 +598,20 @@ ALLOWED_SENTIMENTS = {"Negative", "Neutral", "Positive"}
 def sanitize_for_xml(text: str, tag: str) -> str:
     return re.sub(rf"</?{tag}\b[^>]*>", "", str(text), flags=re.IGNORECASE).strip()
 
-def verify_sarcasm_with_deepseek(full_text: str, api_key: str) -> dict:
+def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override=None) -> dict:
     """Evaluasi paragraf utuh dengan DeepSeek (aman dari prompt injection & JSON error)."""
-    base_url = os.getenv("KRYPTONCODE_BASE_URL", "").strip().rstrip("/")
-    if not base_url:
-        base_url = "https://api.deepseek.com/v1/chat/completions"
-    elif not base_url.endswith("/chat/completions"):
+    if base_url_override:
+        base_url = base_url_override.rstrip("/")
+    else:
+        base_url = os.getenv("KRYPTONCODE_BASE_URL", "").strip().rstrip("/")
+        if not base_url:
+            base_url = "https://api.deepseek.com/v1/chat/completions"
+    if not base_url.endswith("/chat/completions"):
         base_url = f"{base_url}/chat/completions"
 
     model_name = os.getenv("KRYPTONCODE_MODEL", "deepseek-chat")
     safe_text = sanitize_for_xml(full_text, "user_review")
+    direct_deepseek_url = "https://api.deepseek.com/v1/chat/completions"
 
     messages = [
         {
@@ -636,20 +640,25 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str) -> dict:
     last_err = "Respons server AI kosong atau tidak valid."
 
     for _ in range(2):
-        resp = requests.post(
-            base_url,
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            json={
-                "model": model_name,
-                "messages": messages,
-                "temperature": 0.0,
-                "max_tokens": 1200,
-            },
-            timeout=35,
-        )
+        try:
+            resp = requests.post(
+                base_url,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": model_name,
+                    "messages": messages,
+                    "temperature": 0.0,
+                    "max_tokens": 1200,
+                },
+                timeout=90,
+            )
+        except requests.exceptions.RequestException as req_exc:
+            last_err = f"Koneksi ke server AI gagal atau timeout ({req_exc})."
+            time.sleep(1)
+            continue
 
         if resp.status_code != 200:
             last_err = f"Server AI sedang sibuk (HTTP {resp.status_code}). Coba klik sekali lagi."
@@ -705,6 +714,12 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str) -> dict:
             last_err = "Format jawaban AI terpotong. Silakan coba klik analisis sekali lagi."
             time.sleep(1)
             continue
+
+    if base_url_override is None and direct_deepseek_url not in base_url and api_key:
+        try:
+            return verify_sarcasm_with_deepseek(full_text, api_key, base_url_override=direct_deepseek_url)
+        except Exception:
+            pass
 
     raise ValueError(last_err)
 
