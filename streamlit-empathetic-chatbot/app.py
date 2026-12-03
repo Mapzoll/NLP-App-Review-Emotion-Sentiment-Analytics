@@ -16,7 +16,7 @@ from transformers import (
     AutoTokenizer,
     AutoModelForSequenceClassification,
 )
-from deep_translator import GoogleTranslator
+from deep_translator import GoogleTranslator, MyMemoryTranslator
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
@@ -424,20 +424,60 @@ def fix_tinder_translation(text_id: str) -> str:
     )
     return fixed
 
-def translate_en_to_id(texts: list[str]) -> list[str]:
-    translator = GoogleTranslator(source="en", target="id")
+def translate_en_to_id(texts: list[str]) -> tuple[list[str], list[str]]:
+    """Terjemahan EN->ID dengan retry + fallback mesin alternatif. Return (hasil, daftar_peringatan)."""
     results = []
-    for t in texts:
+    warnings = []
+    for i, t in enumerate(texts):
         clean_t = str(t).strip()
         if not clean_t:
             results.append("")
             continue
-        try:
-            translated = translator.translate(clean_t) or clean_t
-        except Exception:
+
+        translated = None
+        for attempt, delay in enumerate((2, 5, 10), start=1):
+            try:
+                translated = GoogleTranslator(source="en", target="id").translate(clean_t) or clean_t
+                break
+            except Exception:
+                if attempt < 3:
+                    time.sleep(delay)
+
+        if translated is None or translated == clean_t:
+            try:
+                chunks, cur = [], ""
+                for sent in re.split(r"(?<=[.!?])\s+", clean_t):
+                    cand = f"{cur} {sent}".strip()
+                    if len(cand) > 480 and cur:
+                        chunks.append(cur)
+                        cur = sent
+                    else:
+                        cur = cand
+                if cur:
+                    chunks.append(cur)
+                alt_parts = [
+                    MyMemoryTranslator(source="en-US", target="id-ID").translate(c)
+                    for c in chunks
+                ]
+                alt = " ".join(p for p in alt_parts if p and p.strip())
+                if alt and alt.strip() and alt.strip() != clean_t:
+                    translated = alt
+                    warnings.append(
+                        f"Teks #{i + 1} diterjemahkan dengan mesin cadangan (Google sedang membatasi permintaan dari IP ini). "
+                        "Kualitas terjemahan mungkin sedikit berbeda."
+                    )
+            except Exception:
+                pass
+
+        if translated is None or translated == clean_t:
+            warnings.append(
+                f"Terjemahan gagal untuk teks #{i + 1} (semua mesin terjemahan diblokir/dilimit). "
+                "Teks asli ditampilkan tanpa diterjemahkan."
+            )
             translated = clean_t
+
         results.append(fix_tinder_translation(translated))
-    return results
+    return results, warnings
 
 def predict_emotions_batch(texts: list[str], batch_size: int = 32) -> tuple[list[str], list[float], list[str]]:
     tokenizer_cls, model_cls = load_classifier()
@@ -1186,11 +1226,16 @@ with tab1:
                     if need_translate:
                         df_up["text_en"] = df_up["text"].copy()
                         translated_all = []
+                        upload_trans_warns = []
                         with st.spinner(f"Menerjemahkan {len(df_up)} ulasan ke Bahasa Indonesia..."):
                             texts_src = df_up["text"].tolist()
                             for i in range(0, len(texts_src), 16):
-                                translated_all.extend(translate_en_to_id(texts_src[i : i + 16]))
+                                part_res, part_warns = translate_en_to_id(texts_src[i : i + 16])
+                                translated_all.extend(part_res)
+                                upload_trans_warns.extend(part_warns)
                         df_up["text"] = translated_all
+                        for uw in upload_trans_warns:
+                            st.warning(uw)
 
                     with st.spinner(f"Menganalisis emosi pada {len(df_up)} ulasan..."):
                         emos, confs, sents = predict_emotions_batch(df_up["text"].tolist())
@@ -1525,19 +1570,11 @@ with tab2:
                 st.warning(f"Keamanan: {w}")
 
             if input_mode == MODE_EN:
-                raw_sentences = [
-                    s.strip()
-                    for s in re.split(r"(?<=[.!?])\s+", clean_review)
-                    if s.strip()
-                ]
                 with st.spinner("Menerjemahkan ulasan ke Bahasa Indonesia..."):
-                    if len(raw_sentences) > 1:
-                        translated_parts = []
-                        for part in raw_sentences:
-                            translated_parts.append(translate_en_to_id([part])[0])
-                        translated_text = " ".join(translated_parts)
-                    else:
-                        translated_text = translate_en_to_id([clean_review])[0]
+                    translated_text, trans_warns = translate_en_to_id([clean_review])
+                translated_text = translated_text[0]
+                for tw in trans_warns:
+                    st.warning(tw)
                 st.info(f"**Hasil Terjemahan (Bahasa Indonesia):**\n\n{translated_text}")
                 text_for_cls = translated_text
             else:
