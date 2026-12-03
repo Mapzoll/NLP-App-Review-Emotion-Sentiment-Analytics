@@ -70,23 +70,29 @@ st.markdown(
         }
 
         /* Tabs */
+        
+        .stTabs [role="tablist"],
         .stTabs [data-baseweb="tab-list"] {
-            gap: 10px;
-            background-color: #161823;
-            padding: 8px;
-            border-radius: 5px;
-            border: 1px solid rgba(255, 255, 255, 0.08);
+            gap: 10px !important;
+            background-color: #161823 !important;
+            padding: 8px !important;
+            border-radius: 10px !important;
+            border: 1px solid rgba(255, 255, 255, 0.08) !important;
         }
+        .stTabs button[role="tab"],
         .stTabs [data-baseweb="tab"] {
-            padding: 10px 22px !important;
-            border-radius: 10px 10px 0px 0px !important;
+            padding: 10px 24px !important;
+            border-radius: 10px !important;
             color: #CBD5E1 !important;
             font-weight: 600 !important;
             border: none !important;
         }
+        .stTabs button[role="tab"][aria-selected="true"],
         .stTabs [aria-selected="true"] {
             background: linear-gradient(135deg, #FE3C72 0%, #FF655B 55%, #FF9A44 100%) !important;
             color: #FFFFFF !important;
+            padding: 10px 24px !important;
+            border-radius: 10px !important;
         }
         .stTabs [data-baseweb="tab-highlight"] {
             display: none !important;
