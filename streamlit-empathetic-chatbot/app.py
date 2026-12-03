@@ -71,15 +71,15 @@ st.markdown(
 
         /* Tabs */
         .stTabs [data-baseweb="tab-list"] {
-            gap: 8px;
+            gap: 10px;
             background-color: #161823;
-            padding: 6px;
+            padding: 8px;
             border-radius: 5px;
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
         .stTabs [data-baseweb="tab"] {
-            border-radius: 5px !important;
-            padding: 8px 18px !important;
+            padding: 10px 22px !important;
+            border-radius: 10px 10px 0px 0px !important;
             color: #CBD5E1 !important;
             font-weight: 600 !important;
             border: none !important;
