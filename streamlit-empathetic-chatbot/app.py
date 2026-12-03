@@ -36,7 +36,7 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-# Custom CSS: Pewarnaan senada Sidebar (Coral-Pink, Warm Orange, Deep Indigo) & Border-Radius 10px
+# Custom CSS: Pewarnaan senada Sidebar (Coral-Pink, Warm Orange, Deep Indigo) & Border-Radius 5px
 st.markdown(
     """
     <style>
@@ -56,7 +56,7 @@ st.markdown(
         [data-testid="stMetric"] {
             background: linear-gradient(160deg, #1B1D2A 0%, #231F32 100%);
             border: 1px solid rgba(254, 60, 114, 0.28);
-            border-radius: 10px;
+            border-radius: 5px;
             padding: 14px 16px;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
         }
@@ -74,11 +74,11 @@ st.markdown(
             gap: 8px;
             background-color: #161823;
             padding: 6px;
-            border-radius: 10px;
+            border-radius: 5px;
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
         .stTabs [data-baseweb="tab"] {
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             padding: 8px 18px !important;
             color: #CBD5E1 !important;
             font-weight: 600 !important;
@@ -97,7 +97,7 @@ st.markdown(
             background: linear-gradient(135deg, #FE3C72 0%, #FF655B 60%, #FF9A44 100%) !important;
             color: #FFFFFF !important;
             border: none !important;
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             font-weight: 600 !important;
             transition: opacity 0.2s ease, transform 0.15s ease;
         }
@@ -110,7 +110,7 @@ st.markdown(
             background-color: #1E2030 !important;
             color: #F8FAFC !important;
             border: 1px solid rgba(254, 60, 114, 0.35) !important;
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             font-weight: 600 !important;
         }
         .stButton > button[kind="secondary"]:hover,
@@ -123,22 +123,22 @@ st.markdown(
         [data-testid="stExpander"] {
             background-color: #161824 !important;
             border: 1px solid rgba(254, 60, 114, 0.22) !important;
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             overflow: hidden;
         }
         [data-testid="stAlert"] {
-            border-radius: 10px !important;
+            border-radius: 5px !important;
         }
         [data-baseweb="input"],
         [data-baseweb="textarea"],
         [data-baseweb="select"] > div,
         [data-testid="stFileUploaderDropzone"] {
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             background-color: #171925 !important;
             border-color: rgba(255, 255, 255, 0.12) !important;
         }
         [data-testid="stDataFrame"] {
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             overflow: hidden;
             border: 1px solid rgba(255, 255, 255, 0.08);
         }
@@ -148,9 +148,10 @@ st.markdown(
             font-size: 1.12rem;
             font-weight: 700;
             color: #F8FAFC;
+            padding: 8px;
             border-left: 4px solid #FE3C72;
             padding-left: 10px;
-            margin: 12px 0 10px 0;
+            margin: 12px 0 5px 0;
         }
 
         /* Garis pemisah lembut */
@@ -237,7 +238,7 @@ def highlight_emotion_keywords(sentence: str, emotion: str) -> str:
     return pattern.sub(
         lambda m: (
             f'<span style="background-color: {color}33; color: {color}; '
-            f'border: 1px solid {color}88; padding: 1px 7px; border-radius: 10px; '
+            f'border: 1px solid {color}88; padding: 1px 5px; border-radius: 5px; '
             f'font-weight: 600;">{m.group(0)}</span>'
         ),
         safe_text,
@@ -730,7 +731,7 @@ with st.sidebar:
         <div style="
             background: linear-gradient(135deg, #FE3C72 0%, #FF655B 55%, #FF9A44 100%);
             padding: 16px 18px;
-            border-radius: 10px;
+            border-radius: 5px;
             margin-bottom: 16px;
             color: #FFFFFF;
             box-shadow: 0 6px 18px rgba(254, 60, 114, 0.25);
@@ -752,14 +753,14 @@ with st.sidebar:
         <div style="
             background: linear-gradient(160deg, #1E1F2B 0%, #272336 100%);
             border: 1px solid rgba(254, 60, 114, 0.35);
-            border-radius: 10px;
+            border-radius: 5px;
             padding: 14px 16px;
             margin-bottom: 16px;
         ">
-            <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.8px; color: #FF8A65; font-weight: 700; margin-bottom: 10px;">
+            <div style="font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.8px; color: #FF8A65; font-weight: 700; margin-bottom: 5px;">
                 {raw_label}
             </div>
-            <div style="display: flex; justify-content: space-between; margin-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; margin-bottom: 5px;">
                 <div>
                     <div style="font-size: 0.75rem; color: #A6ACCD;">Total Data Ulasan</div>
                     <div style="font-size: 1.15rem; font-weight: 700; color: #FFFFFF;">{overall_total:,}</div>
@@ -791,19 +792,19 @@ with st.sidebar:
         <div style="
             background: linear-gradient(160deg, #181A24 0%, #1F1D2E 100%);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 10px;
+            border-radius: 5px;
             padding: 12px 14px;
             margin-bottom: 16px;
         ">
-            <div style="border-left: 3px solid #FE3C72; padding-left: 10px; margin-bottom: 10px;">
+            <div style="border-left: 3px solid #FE3C72; padding-left: 10px; margin-bottom: 5px;">
                 <div style="font-size: 0.82rem; font-weight: 700; color: #FF7597;">Penerjemah Otomatis</div>
                 <div style="font-size: 0.78rem; color: #CBD5E1;">Inggris ke Indonesia (Auto-Translate)</div>
             </div>
-            <div style="border-left: 3px solid #FF9A44; padding-left: 10px; margin-bottom: 10px;">
+            <div style="border-left: 3px solid #FF9A44; padding-left: 10px; margin-bottom: 5px;">
                 <div style="font-size: 0.82rem; font-weight: 700; color: #FFB74D;">Deteksi 6 Jenis Emosi</div>
                 <div style="font-size: 0.78rem; color: #CBD5E1;">AI Analisis Emosi (IndoRoBERTa)</div>
             </div>
-            <div style="border-left: 3px solid #2ECC71; padding-left: 10px; margin-bottom: 10px;">
+            <div style="border-left: 3px solid #2ECC71; padding-left: 10px; margin-bottom: 5px;">
                 <div style="font-size: 0.82rem; font-weight: 700; color: #58D68D;">Pencari Kata Populer</div>
                 <div style="font-size: 0.78rem; color: #CBD5E1;">Analisis Kata Kunci Keluhan &amp; Pujian</div>
             </div>
@@ -838,7 +839,7 @@ st.markdown(
         background: linear-gradient(135deg, #1E1F2B 0%, #291E33 65%, #341F2E 100%);
         border: 1px solid rgba(254, 60, 114, 0.35);
         border-left: 5px solid #FE3C72;
-        border-radius: 10px;
+        border-radius: 5px;
         padding: 22px 26px;
         margin-bottom: 18px;
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
@@ -1355,24 +1356,24 @@ with tab2:
 
                     rows_html.append(
                         f'<tr style="border-bottom: 1px solid rgba(255,255,255,0.08);">'
-                        f'<td style="padding: 10px 12px; color: #94A3B8; text-align: center; width: 45px;">{idx}</td>'
-                        f'<td style="padding: 10px 12px; color: #F1F5F9; line-height: 1.6;">{highlighted_sentence}</td>'
-                        f'<td style="padding: 10px 12px; white-space: nowrap;"><span style="color: {emo_color}; font-weight: 700;">{emo}</span></td>'
-                        f'<td style="padding: 10px 12px; white-space: nowrap; color: {sent_color}; font-weight: 600;">{sent}</td>'
-                        f'<td style="padding: 10px 12px; white-space: nowrap; color: #E2E8F0;">{conf}</td>'
+                        f'<td style="padding: 5px 12px; color: #94A3B8; text-align: center; width: 45px;">{idx}</td>'
+                        f'<td style="padding: 5px 12px; color: #F1F5F9; line-height: 1.6;">{highlighted_sentence}</td>'
+                        f'<td style="padding: 5px 12px; white-space: nowrap;"><span style="color: {emo_color}; font-weight: 700;">{emo}</span></td>'
+                        f'<td style="padding: 5px 12px; white-space: nowrap; color: {sent_color}; font-weight: 600;">{sent}</td>'
+                        f'<td style="padding: 5px 12px; white-space: nowrap; color: #E2E8F0;">{conf}</td>'
                         f'</tr>'
                     )
 
                 table_html = (
-                    '<div style="overflow-x: auto; border: 1px solid rgba(254, 60, 114, 0.25); border-radius: 10px; background-color: #161824; margin-bottom: 14px;">'
+                    '<div style="overflow-x: auto; border: 1px solid rgba(254, 60, 114, 0.25); border-radius: 5px; background-color: #161824; margin-bottom: 14px;">'
                     '<table style="width: 100%; border-collapse: collapse; font-size: 0.9rem;">'
                     '<thead>'
                     '<tr style="background: linear-gradient(90deg, #1E1F2B 0%, #272336 100%); border-bottom: 1px solid rgba(254, 60, 114, 0.25); text-align: left;">'
-                    '<th style="padding: 10px 12px; color: #A6ACCD; text-align: center;">No</th>'
-                    '<th style="padding: 10px 12px; color: #A6ACCD;">Kalimat</th>'
-                    '<th style="padding: 10px 12px; color: #A6ACCD;">Emosi</th>'
-                    '<th style="padding: 10px 12px; color: #A6ACCD;">Sentimen</th>'
-                    '<th style="padding: 10px 12px; color: #A6ACCD;">Keyakinan</th>'
+                    '<th style="padding: 5px 12px; color: #A6ACCD; text-align: center;">No</th>'
+                    '<th style="padding: 5px 12px; color: #A6ACCD;">Kalimat</th>'
+                    '<th style="padding: 5px 12px; color: #A6ACCD;">Emosi</th>'
+                    '<th style="padding: 5px 12px; color: #A6ACCD;">Sentimen</th>'
+                    '<th style="padding: 5px 12px; color: #A6ACCD;">Keyakinan</th>'
                     '</tr>'
                     '</thead>'
                     f'<tbody>{"".join(rows_html)}</tbody>'
