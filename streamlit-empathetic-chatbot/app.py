@@ -610,6 +610,71 @@ EMOTION_ALIASES = {
 def sanitize_for_xml(text: str, tag: str) -> str:
     return re.sub(rf"</?{tag}\b[^>]*>", "", str(text), flags=re.IGNORECASE).strip()
 
+SARCASM_PRAISE_WORDS = [
+    "bagus", "baik", "luar biasa", "sempurna", "mantap", "mantul", "hebat", "keren",
+    "salut", "terbaik", "rekomendasi", "direkomendasikan", "ramah", "responsif",
+    "cepat", "juara", "istimewa", "wow", "top", "indah", "cantik", "ganteng",
+    "keliatan bagus", "terlihat bagus", "persis",
+]
+SARCASM_EXAGGERATION = ["banget", "persis", "paling", "super", "luar biasa", "sempurna", "definisi", "juara"]
+SARCASM_COMPLAINT_WORDS = [
+    "diblokir", "diblok", "blokir", "ditolak", "diabaikan", "didiamkan", "tidak jelas",
+    "tanpa alasan", "bug", "error", "crash", "keluar sendiri", "hilang", "penipu",
+    "scam", "tipu", "rugi", "boros", "buang-buang", "buang duit", "buang uang",
+    "lelet", "lemot", "gagal", "susah", "sulit", "mahal", "langganan", "iklan",
+    "cancel", "batal", "refund", "kecewa", "mengecewakan", "parah", "payah", "jelek", "buruk",
+]
+SARCASM_HEDGES = ["kayaknya", "kayak nya", "kira-kira", "kira2", "sepertinya", "kelihatannya", "katanya", "kali ya", "mungkin", "nggak ya"]
+SARCASM_CONTRAST = ["tapi", "eh", "kok", "padahal", "ternyata", "eh langsung", "eh malah", "malah", "bukannya", "bukti", "hasilnya", "ujungnya"]
+
+def _word_hits(text: str, phrases: list) -> list:
+    return [p for p in phrases if re.search(rf"\b{re.escape(p)}\b", text)]
+
+def local_sarcasm_heuristic(text: str) -> dict:
+    """Deteksi sarkasme berbasis pola bahasa (fallback lokal saat LLM gagal)."""
+    t = re.sub(r"\s+", " ", str(text).lower())
+    praise = _word_hits(t, SARCASM_PRAISE_WORDS)
+    complaint = _word_hits(t, SARCASM_COMPLAINT_WORDS)
+    contrast = _word_hits(t, SARCASM_CONTRAST)
+    hedges = _word_hits(t, SARCASM_HEDGES)
+    exaggeration = _word_hits(t, SARCASM_EXAGGERATION)
+
+    score = bool(praise) + 2 * bool(complaint) + 2 * bool(contrast) + bool(hedges) + bool(exaggeration)
+    is_sarcastic = bool(praise) and (bool(complaint) or bool(contrast) or bool(hedges)) and score >= 3
+
+    if is_sarcastic:
+        emo, sent = "anger", "Negative"
+        evid = ", ".join(praise[:3])
+        marks = ", ".join((complaint + contrast + hedges)[:3])
+        reason = f"Pola sarkasme terdeteksi: pujian ({evid}) bertentangan dengan penanda sindiran/keluhan ({marks})."
+    elif complaint or contrast:
+        emo, sent = "anger", "Negative"
+        reason = "Terdapat keluhan atau penanda kontras tanpa pujian berlebihan yang khas sarkasme."
+    elif praise:
+        emo, sent = "happy", "Positive"
+        reason = "Pujian murni tanpa penanda sindiran."
+    else:
+        emo, sent = "neutral", "Neutral"
+        reason = "Tidak ada pujian berlebihan maupun penanda keluhan yang khas sarkasme."
+
+    return {"is_sarcastic": is_sarcastic, "true_emotion": emo, "true_sentiment": sent, "reason": reason}
+
+def _render_sarcasm_result(res: dict):
+    if res.get("is_sarcastic"):
+        st.error(
+            f"**Terdeteksi Sarkasme / Sindiran:** "
+            f"Emosi Sebenarnya = **{res['true_emotion'].upper()}** "
+            f"({res['true_sentiment']})\n\n"
+            f"*Alasan:* {res['reason']}"
+        )
+    else:
+        st.success(
+            f"**Tidak Terdeteksi Sarkasme:** "
+            f"Emosi Keseluruhan = **{res['true_emotion'].upper()}** "
+            f"({res['true_sentiment']})\n\n"
+            f"*Catatan:* {res['reason']}"
+        )
+
 def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override=None) -> dict:
     """Evaluasi paragraf utuh dengan DeepSeek (aman dari prompt injection & JSON error)."""
     if base_url_override:
@@ -657,7 +722,7 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
 
     last_err = "Respons server AI kosong atau tidak valid."
 
-    for _ in range(2):
+    for attempt, req_timeout in enumerate((45, 25), start=1):
         try:
             resp = requests.post(
                 base_url,
@@ -669,9 +734,9 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
                     "model": model_name,
                     "messages": messages,
                     "temperature": 0.0,
-                    "max_tokens": 1200,
+                    "max_tokens": 400,
                 },
-                timeout=90,
+                timeout=req_timeout,
             )
         except requests.exceptions.RequestException as req_exc:
             last_err = f"Koneksi ke server AI gagal atau timeout ({req_exc})."
@@ -732,9 +797,9 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str, base_url_override
                     parsed["true_sentiment"] = "Neutral"
 
             if "is_sarcastic" not in parsed:
-                last_err = f"Jawaban AI belum memuat hasil analisis lengkap. Jawaban mentah: {raw[:200]}"
-                time.sleep(1)
-                continue
+                fallback_res = local_sarcasm_heuristic(safe_text)
+                fallback_res["reason"] = f"(Server AI memakai format non-standar; analisis mode lokal.) {fallback_res['reason']}"
+                return fallback_res
 
             emo = str(parsed.get("true_emotion", "neutral")).lower().strip()
             if emo not in ALLOWED_EMOTIONS:
@@ -1565,19 +1630,7 @@ with tab2:
                         with st.spinner("Memeriksa kemungkinan sarkasme pada keseluruhan teks..."):
                             try:
                                 sarcasm_res = verify_sarcasm_with_deepseek(text_for_cls, api_key_input)
-                                if sarcasm_res.get("is_sarcastic"):
-                                    st.error(
-                                        f"**Terdeteksi Sarkasme / Sindiran:** "
-                                        f"Emosi Sebenarnya = **{sarcasm_res['true_emotion'].upper()}** "
-                                        f"({sarcasm_res['true_sentiment']})\n\n"
-                                        f"*Alasan:* {sarcasm_res['reason']}"
-                                    )
-                                else:
-                                    st.success(
-                                        f"**Tidak Terdeteksi Sarkasme:** "
-                                        f"Emosi Keseluruhan = **{sarcasm_res['true_emotion'].upper()}** "
-                                        f"({sarcasm_res['true_sentiment']})\n\n"
-                                        f"*Catatan:* {sarcasm_res['reason']}"
-                                    )
                             except Exception as e:
-                                st.warning(f"Gagal menjalankan pengecekan sarkasme: {e}")
+                                sarcasm_res = local_sarcasm_heuristic(text_for_cls)
+                                sarcasm_res["reason"] = f"(Mode lokal offline: {e}) {sarcasm_res['reason']}"
+                            _render_sarcasm_result(sarcasm_res)
