@@ -603,47 +603,83 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str) -> dict:
     model_name = os.getenv("KRYPTONCODE_MODEL", "deepseek-chat")
 
     prompt = f"""Analisis ulasan aplikasi berikut secara pragmatis (baca keseluruhan konteks paragraf, jangan tertipu pujian literal).
-    Tentukan apakah teks mengandung SARKASME / SINDIRAN.
+Tentukan apakah teks mengandung SARKASME / SINDIRAN.
 
-    Teks:
-    \"\"\"{full_text}\"\"\"
+Teks:
+\"\"\"{full_text}\"\"\"
 
-    Jawab HANYA dalam format JSON valid tanpa markdown:
-        {{
-            "is_sarcastic": true,
-            "true_emotion": "anger",
-            "true_sentiment": "Negative",
-            "reason": "Penjelasan singkat 1-2 kalimat dalam Bahasa Indonesia yang mudah dipahami"
-        }}
-    Nilai true_emotion hanya boleh salah satu dari: anger, fear, sadness, joy, love, neutral.
-    Nilai true_sentiment hanya boleh salah satu dari: Negative, Neutral, Positive."""
+Jawab HANYA dalam format JSON valid tanpa markdown:
+{{
+    "is_sarcastic": true,
+    "true_emotion": "anger",
+    "true_sentiment": "Negative",
+    "reason": "Penjelasan singkat 1-2 kalimat dalam Bahasa Indonesia yang mudah dipahami"
+}}
+Nilai true_emotion hanya boleh salah satu dari: anger, fear, sadness, happy, love, neutral.
+Nilai true_sentiment hanya boleh salah satu dari: Negative, Neutral, Positive."""
 
-    resp = requests.post(
-        base_url,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json={
-            "model": model_name,
-            "messages": [
-                {"role": "system", "content": "Kamu adalah analis ulasan aplikasi yang ahli mendeteksi sarkasme dan sindiran."},
-                {"role": "user", "content": prompt},
-            ],
-            "temperature": 0.0,
-            "max_tokens": 300,
-        },
-        timeout=35,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    msg = data.get("choices", [{}])[0].get("message", {})
-    raw = (msg.get("content") or msg.get("reasoning_content") or "").strip()
-    raw = raw.replace("```json", "").replace("```", "").strip()
-    match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
-    if match:
-        raw = match.group(0)
-    return json.loads(raw)
+    last_err = "Respons server AI kosong atau tidak valid."
+
+    # Coba maksimal 2 kali jika server/proxy API sempat kedip
+    for _ in range(2):
+        resp = requests.post(
+            base_url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": model_name,
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Kamu adalah analis ulasan aplikasi yang ahli mendeteksi sarkasme dan sindiran. Balas HANYA dengan JSON valid.",
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                "temperature": 0.0,
+                "max_tokens": 1200,
+            },
+            timeout=35,
+        )
+
+        if resp.status_code != 200:
+            last_err = f"Server AI sedang sibuk (HTTP {resp.status_code}). Coba klik sekali lagi."
+            time.sleep(1)
+            continue
+
+        try:
+            data = resp.json()
+        except ValueError:
+            last_err = "Respons server AI tidak terbaca (kemungkinan sedang padat). Silakan coba lagi."
+            time.sleep(1)
+            continue
+
+        msg = data.get("choices", [{}])[0].get("message", {})
+        raw = (msg.get("content") or msg.get("reasoning_content") or "").strip()
+        raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
+        raw = re.sub(r"\s*```$", "", raw).strip()
+
+        match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
+        if not match:
+            last_err = "Format jawaban AI belum lengkap. Silakan coba klik analisis sekali lagi."
+            time.sleep(1)
+            continue
+
+        try:
+            parsed = json.loads(match.group(0))
+            return {
+                "is_sarcastic": bool(parsed.get("is_sarcastic", False)),
+                "true_emotion": str(parsed.get("true_emotion", "neutral")).lower().strip(),
+                "true_sentiment": str(parsed.get("true_sentiment", "Neutral")).strip(),
+                "reason": str(parsed.get("reason", "Tidak ada penjelasan tambahan.")).strip(),
+            }
+        except ValueError:
+            last_err = "Format jawaban AI terpotong. Silakan coba klik analisis sekali lagi."
+            time.sleep(1)
+            continue
+
+    raise ValueError(last_err)
 
 # 3B. SECURITY GUARDRAIL (GATEKEEPER)
 INJECTION_PATTERNS = [
