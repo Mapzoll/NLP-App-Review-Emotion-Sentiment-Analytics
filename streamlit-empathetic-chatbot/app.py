@@ -668,7 +668,9 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str) -> dict:
         raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
         raw = re.sub(r"\s*```$", "", raw).strip()
 
-        match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
+        match = re.search(r"\{[^{}]*\"is_sarcastic\"[^{}]*\}", raw, flags=re.DOTALL)
+        if not match:
+            match = re.search(r"\{.*\}", raw, flags=re.DOTALL)
         if not match:
             last_err = "Format jawaban AI belum lengkap. Silakan coba klik analisis sekali lagi."
             time.sleep(1)
@@ -676,6 +678,11 @@ def verify_sarcasm_with_deepseek(full_text: str, api_key: str) -> dict:
 
         try:
             parsed = json.loads(match.group(0))
+            if not isinstance(parsed, dict) or "is_sarcastic" not in parsed or not parsed.get("reason"):
+                last_err = "Jawaban AI belum memuat hasil analisis lengkap. Silakan coba klik sekali lagi."
+                time.sleep(1)
+                continue
+
             emo = str(parsed.get("true_emotion", "neutral")).lower().strip()
             if emo not in ALLOWED_EMOTIONS:
                 emo = "neutral"
