@@ -56,7 +56,7 @@ st.markdown(
         [data-testid="stMetric"] {
             background: linear-gradient(160deg, #1B1D2A 0%, #231F32 100%);
             border: 2px solid rgba(254, 60, 114, 0.28);
-            border-radius: 5px;
+            border-radius: 2px;
             padding: 14px 16px;
             box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
         }
@@ -76,13 +76,13 @@ st.markdown(
             gap: 10px !important;
             background-color: #161823 !important;
             padding: 8px !important;
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             border: 1px solid rgba(255, 255, 255, 0.08) !important;
         }
         .stTabs button[role="tab"],
         .stTabs [data-baseweb="tab"] {
             padding: 10px 24px !important;
-            border-radius: 10px !important;
+            border-radius: 5px !important;
             color: #CBD5E1 !important;
             font-weight: 600 !important;
             border: none !important;
@@ -92,7 +92,7 @@ st.markdown(
             background: linear-gradient(135deg, #FE3C72 0%, #FF655B 55%, #FF9A44 100%) !important;
             color: #FFFFFF !important;
             padding: 10px 24px !important;
-            border-radius: 10px !important;
+            border-radius: 5px !important;
         }
         .stTabs [data-baseweb="tab-highlight"] {
             display: none !important;
@@ -171,7 +171,7 @@ st.markdown(
 
         div[data-testid="stTabs"] button[data-baseweb="tab"] {
             padding: 10px 24px !important;
-            border-radius: 10px 10px 0px 0px !important;
+            border-radius: 5px 5px 0px 0px !important;
         }
     </style>
     """,
