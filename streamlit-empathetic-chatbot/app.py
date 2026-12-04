@@ -15,6 +15,8 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from transformers import (
     AutoTokenizer,
     AutoModelForSequenceClassification,
+    MarianTokenizer,
+    MarianMTModel,
 )
 from deep_translator import GoogleTranslator, MyMemoryTranslator
 from pathlib import Path
@@ -303,6 +305,41 @@ def load_classifier():
     model.eval()
     return tokenizer, model
 
+@st.cache_resource(show_spinner="Menyiapkan mesin terjemahan lokal (MarianMT)...")
+def load_nmt():
+    tokenizer = MarianTokenizer.from_pretrained(MODEL_NMT)
+    model = MarianMTModel.from_pretrained(MODEL_NMT)
+    model.eval()
+    return tokenizer, model
+
+def _nmt_translate(text: str) -> str | None:
+    """Terjemahan lokal dengan MarianMT (Helsinki-NLP/opus-mt-en-id). Return None jika gagal."""
+    try:
+        tokenizer, model = load_nmt()
+        max_chars = 450
+        segments = []
+        cur = ""
+        for sent in re.split(r"(?<=[.!?])\s+", str(text).strip()):
+            cand = f"{cur} {sent}".strip()
+            if len(cand) > max_chars and cur:
+                segments.append(cur)
+                cur = sent
+            else:
+                cur = cand
+        if cur:
+            segments.append(cur)
+
+        parts = []
+        for seg in segments:
+            inputs = tokenizer([seg], return_tensors="pt", truncation=True, max_length=512)
+            with torch.no_grad():
+                gen = model.generate(**inputs, num_beams=4, max_length=512)
+            parts.append(tokenizer.decode(gen[0], skip_special_tokens=True))
+        out = " ".join(p for p in parts if p.strip())
+        return out if out.strip() else None
+    except Exception:
+        return None
+
 def resolve_default_dataset_path() -> str | None:
     app_dir = os.path.dirname(os.path.abspath(__file__))
     project_root = os.path.dirname(app_dir)
@@ -470,7 +507,7 @@ def _llm_translate(text: str, api_key: str) -> str | None:
         return None
 
 def translate_en_to_id(texts: list[str], api_key: str = "") -> tuple[list[str], list[str]]:
-    """Terjemahan EN->ID dengan retry + fallback mesin alternatif + LLM. Return (hasil, daftar_peringatan)."""
+    """Terjemahan EN->ID: MarianMT lokal -> Google -> MyMemory -> LLM. Return (hasil, daftar_peringatan)."""
     results = []
     warnings = []
     for i, t in enumerate(texts):
@@ -480,13 +517,22 @@ def translate_en_to_id(texts: list[str], api_key: str = "") -> tuple[list[str], 
             continue
 
         translated = None
-        for attempt, delay in enumerate((2, 5, 10), start=1):
-            try:
-                translated = GoogleTranslator(source="en", target="id").translate(clean_t) or clean_t
-                break
-            except Exception:
-                if attempt < 3:
-                    time.sleep(delay)
+        source_used = None
+
+        nmt_out = _nmt_translate(clean_t)
+        if nmt_out:
+            translated = nmt_out
+            source_used = "lokal"
+
+        if translated is None:
+            for attempt, delay in enumerate((2, 5, 10), start=1):
+                try:
+                    translated = GoogleTranslator(source="en", target="id").translate(clean_t) or clean_t
+                    source_used = "google"
+                    break
+                except Exception:
+                    if attempt < 3:
+                        time.sleep(delay)
 
         if translated is None or translated == clean_t:
             try:
@@ -508,7 +554,7 @@ def translate_en_to_id(texts: list[str], api_key: str = "") -> tuple[list[str], 
                 if alt and alt.strip() and alt.strip() != clean_t:
                     translated = alt
                     warnings.append(
-                        f"Teks #{i + 1} diterjemahkan dengan mesin cadangan (Google sedang membatasi permintaan dari IP ini). "
+                        f"Teks #{i + 1} diterjemahkan dengan mesin cadangan online. "
                         "Kualitas terjemahan mungkin sedikit berbeda."
                     )
             except Exception:
