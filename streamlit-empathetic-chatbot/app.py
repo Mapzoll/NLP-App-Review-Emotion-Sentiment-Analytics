@@ -465,6 +465,7 @@ def _llm_translate(text: str, api_key: str) -> str | None:
     """Fallback terakhir: terjemahan via LLM (DeepSeek/Krypton). Return None jika gagal/tidak tersedia."""
     if not api_key:
         return None
+    text = sanitize_for_xml(text, "review")
     base_url = os.getenv("KRYPTONCODE_BASE_URL", "").strip().rstrip("/")
     if not base_url:
         base_url = "https://api.deepseek.com/v1/chat/completions"
@@ -502,6 +503,7 @@ def _llm_translate(text: str, api_key: str) -> str | None:
         out = (msg.get("content") or "").strip()
         out = re.sub(r"^```[a-z]*\s*", "", out).strip()
         out = re.sub(r"\s*```$", "", out).strip()
+        out = re.sub(r"</?review\b[^>]*>", "", out, flags=re.IGNORECASE).strip()
         return out if out and out != text else None
     except Exception:
         return None
