@@ -94,4 +94,4 @@ NLP-App-Review-Emotion-Sentiment-Analytics/
 ## Authors
 
 - **Muhammad Alfian Pratama**
-- **Ranayla Salsabila**
+- **Ranayla Salsabila Putri**
